@@ -1,0 +1,54 @@
+# Fork only, not part of withzu/mongonaut#137: publishes the image of the base path branch
+# (MONGONAUT_BASE_PATH) until it is released upstream. Branch ghcr-image = feat/base-path + this file.
+name: Publish base path image
+
+on:
+  push:
+    branches: [ghcr-image]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute the image tags
+        id: tags
+        run: |
+          version=$(node -p "require('./package.json').version")
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "tags<<EOF"
+            echo "${image}:${version}-base-path"
+            echo "${image}:${version}-base-path-${GITHUB_SHA::7}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Mongonaut with MONGONAUT_BASE_PATH (withzu/mongonaut#137)
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
